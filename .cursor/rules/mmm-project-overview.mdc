@@ -1,0 +1,41 @@
+---
+description: Marketing Mix Model (MMM) project overview and core objectives
+alwaysApply: true
+---
+
+# MMM Project Overview
+
+## Goal
+Build a full-stack Marketing Mix Modeling web application to quantify marketing channel impact on sales/conversions, with budget optimization capabilities.
+
+## Stack
+- **Backend**: FastAPI + Python
+- **Frontend**: React + Vite + TypeScript
+- **Databases**: 
+  - DuckDB (analytics, one file per user)
+  - SQLite (authentication)
+- **Tooling**: `uv` for Python dependency management
+- **Deployment**: Docker
+
+## Core Capabilities
+1. Quantify marketing impact on KPIs (sales, conversions)
+2. Decompose sales contributions by channel
+3. Estimate average and marginal ROI
+4. Optimize budget allocation
+5. Execute E2E pipeline: data prep → transformation → optimization → modeling → validation → visualization → export
+
+## Key Components
+- **Adstock**: Models carryover effect of advertising (λ parameter)
+- **Saturation**: Models diminishing returns (Hill function with α, γ)
+- **DLM**: Dynamic Linear Model with time-varying betas
+- **Seasonality**: Fourier terms (frequency 12 for monthly, 52 for weekly)
+- **ROI**: Average ROI = Contribution / Spend, Marginal ROI considers incremental impact
+
+## Granularity
+- Supports weekly or monthly data
+- Week-to-month rollup: assign to month with most days
+
+## Validation
+- Statistical: RMSE, MAPE, Durbin-Watson (~2 ideal), Shapiro-Wilk
+- Economic consistency: own media positive, competitors negative
+- Stability: base and beta coherence over time

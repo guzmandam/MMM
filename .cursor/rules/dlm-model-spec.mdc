@@ -1,0 +1,80 @@
+---
+description: Dynamic Linear Model (DLM) specification and requirements
+globs: backend/mmm/model/**/*.py
+alwaysApply: false
+---
+
+# Dynamic Linear Model (DLM) Specification
+
+## Model Equation
+```
+Ventas_t = Base_t + Σ(β_i,t × Medio_i,t) + Estacionalidad_t + Error_t
+```
+
+## Components
+
+### 1. Base (β_0,t)
+- Time-varying intercept
+- Captures structural trend
+- Should be stable (low coefficient of variation)
+
+### 2. Dynamic Betas (β_i,t)
+- Channel coefficients that evolve over time
+- One β per media channel
+- Discount factor controls how much βs can change period-to-period
+
+### 3. Seasonality (optional, user-configured)
+- **Method**: Fourier terms
+- **Frequency**: 
+  - 12 for monthly data
+  - 52 for weekly data
+- **Degree**: 2 or 3 recommended
+- **Formula**: `Σ [a_k·sin(2πkt/m) + b_k·cos(2πkt/m)]` for k=1..degree
+
+### 4. Controls
+- `population`: enters WITHOUT transformation
+- `Competitor_Sales`: constrained β ≤ 0
+- `GQV`, `Promo`, `Organic_*`: unconstrained or positive
+
+## Beta Priors
+
+### Initialization Rule
+- **MUST** derive initial beta priors from a standard multivariate regression:
+  - Ridge Regression (preferred for multicollinearity)
+  - Random Forest
+  - OLS (if no collinearity)
+
+```python
+# Example
+from sklearn.linear_model import Ridge
+
+ridge = Ridge(alpha=1.0)
+ridge.fit(X_transformed, y)
+beta_priors = ridge.coef_
+```
+
+**Location**: `backend/mmm/model/priors.py`
+
+## Discount Factors
+- Control how much betas can change period-to-period
+- Typical range: [0.8, 0.99]
+- Higher discount = more stable betas
+- Can differ for base vs. channels
+
+## Autoregressive Term (optional)
+- Include lagged `Ventas_{t-1}` as predictor
+- Helps capture momentum/inertia in sales
+- User-configurable
+
+## Input to DLM
+- **Only transformed variables** enter the model:
+  - Channels: after adstock + saturation
+  - Controls: raw (no transformation)
+  - Target: raw
+
+## Output from DLM
+- `β_i,t` for each channel and time period
+- `Contribution_i,t = β_i,t × X_i,t` for each component
+- Fitted values and residuals
+
+**Location**: `backend/mmm/model/service.py → fit_dlm()`

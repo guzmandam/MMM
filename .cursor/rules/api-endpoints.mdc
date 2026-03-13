@@ -1,0 +1,107 @@
+---
+description: API endpoint conventions and contracts
+globs: backend/**/*router*.py
+alwaysApply: false
+---
+
+# API Endpoint Conventions
+
+## Base URL
+All endpoints: `/api/v1/`
+
+## Authentication Endpoints
+```
+POST   /api/v1/auth/register    - Register new user
+POST   /api/v1/auth/login       - Login and get JWT
+GET    /api/v1/auth/me          - Get current user info
+POST   /api/v1/auth/logout      - Revoke session
+```
+
+## Project Endpoints
+```
+POST   /api/v1/projects                 - Create project
+GET    /api/v1/projects                 - List user's projects
+GET    /api/v1/projects/{project_id}    - Get project details
+DELETE /api/v1/projects/{project_id}    - Delete project
+```
+
+## MMM Pipeline (all under `/api/v1/projects/{project_id}/`)
+
+### Phase 1: Ingest
+```
+POST   /{project_id}/ingest/upload      - Upload CSV
+GET    /{project_id}/ingest/preview     - Preview data
+GET    /{project_id}/ingest/quality     - Data quality report
+```
+
+### Phase 2: Mapping
+```
+POST   /{project_id}/mapping/configure  - Save column mapping
+GET    /{project_id}/mapping/current    - Get current mapping
+POST   /{project_id}/mapping/validate   - Validate mapping
+```
+
+### Phase 3: Config
+```
+POST   /{project_id}/config/hyperparams - Save hyperparameters
+GET    /{project_id}/config/hyperparams - Get config
+```
+
+### Phase 4: Train
+```
+POST   /{project_id}/train/run          - Start training (async)
+GET    /{project_id}/train/status       - Poll training status
+POST   /{project_id}/train/cancel       - Cancel training
+```
+
+### Phase 5: Report
+```
+GET    /{project_id}/report/full           - Full super report (JSON)
+GET    /{project_id}/report/narrative      - Narrative text only
+GET    /{project_id}/report/export/excel   - Download Excel
+GET    /{project_id}/report/export/json    - Download JSON
+GET    /{project_id}/report/export/params  - Download parameters
+```
+
+## Response Format
+```json
+{
+  "ok": true,
+  "data": { ... },
+  "error": null
+}
+```
+
+Or on error:
+```json
+{
+  "ok": false,
+  "data": null,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Column mapping invalid",
+    "details": { ... }
+  }
+}
+```
+
+## Authentication
+- JWT in header: `Authorization: Bearer <token>`
+- All endpoints (except auth) require valid JWT
+- Extract user from token via `get_current_user` dependency
+
+## Async Operations
+- Long-running operations (train) return immediately
+- Client polls `/status` endpoint
+- Status response includes: `status`, `current_phase`, `progress`
+
+**Implementation**: Use FastAPI dependency injection for auth
+```python
+from fastapi import Depends
+from backend.dependencies import get_current_user
+
+@router.get("/projects")
+async def list_projects(user = Depends(get_current_user)):
+    # user is authenticated User object
+    pass
+```

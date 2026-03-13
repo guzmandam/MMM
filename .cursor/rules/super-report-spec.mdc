@@ -1,0 +1,88 @@
+---
+description: Super Report JSON structure and requirements
+globs: backend/mmm/report/**/*.py
+alwaysApply: false
+---
+
+# Super Report Specification
+
+## Purpose
+Single endpoint (`GET /api/v1/projects/{project_id}/report/full`) returns complete analysis in one JSON payload. Frontend renders full dashboard without additional API calls.
+
+## Top-Level Structure
+```json
+{
+  "ok": true,
+  "data": {
+    "project": { ... },
+    "narrative": { ... },
+    "parameters": { ... },
+    "validations": { ... },
+    "contributions": { ... },
+    "dynamic_betas": { ... },
+    "saturation_curves": [ ... ],
+    "roi": { ... },
+    "metadata": { ... }
+  }
+}
+```
+
+## Key Sections
+
+### 1. Narrative
+- **summary**: Plain text executive summary
+- **top_performer**: Best channel with reason
+- **saturated_channel**: Over-invested channel
+- **opportunity**: Actionable recommendation with estimated uplift
+- **sparse_warning**: If any channel has high sparsity
+
+### 2. Parameters (per channel)
+- **lambda**: value + interpretation text
+- **alpha**: value + interpretation
+- **gamma**: value + interpretation
+- **saturation_analysis**: 
+  - current vs. half-saturation point
+  - marginal return at current spend
+  - status: `efficient`, `saturated`, `underinvested`, `approaching_saturation`
+  - recommendation text
+
+### 3. Validations
+- **diagnostics**: Array of metrics (RMSE, MAPE, Durbin-Watson, Shapiro-Wilk)
+  - Each with: value, status, thresholds, label, explanation, what_it_means
+- **economic_consistency**: Table with positive/negative period counts per channel
+- **stability**: Base CV and beta stability metrics
+
+### 4. Contributions
+- **summary**: Total breakdown (base %, media %, seasonality %, controls %)
+- **by_channel**: Ranked list with contribution and percentage
+- **time_series**: Period-by-period decomposition
+
+### 5. Dynamic Betas
+- **time_periods**: Array of dates
+- **channels**: Object with channel names as keys, beta arrays as values
+
+### 6. Saturation Curves
+- Array per channel with:
+  - **curve_points**: Array of {spend_normalized, response_normalized}
+  - **current_operating_point**: Where channel is now
+  - **optimal_operating_point**: Where it should be
+  - **half_saturation_point**: γ marked on curve
+
+### 7. ROI
+- **summary_table**: Per channel with avg_roi, marginal_roi, efficiency_ratio, status
+- **interpretation**: Explanation text for ratios
+
+## Interpretation Requirements
+Every numeric output must include:
+- **Label**: User-friendly name
+- **Explanation**: What this means in business terms
+- **Status**: Green/yellow/red when applicable
+- **Recommendation**: Actionable next step
+
+## Human-Readable Language
+- Avoid jargon (use "memory retention" not "adstock decay")
+- Explain statistical tests in plain language
+- Provide context for thresholds
+- Include "what-if" guidance
+
+**Location**: `backend/mmm/report/service.py → assemble_report()`

@@ -1,0 +1,270 @@
+---
+description: Input data structure requirements and validation rules
+globs: backend/mmm/{ingest,mapping}/**/*.py
+alwaysApply: false
+---
+
+# Data Structure Requirements
+
+## Variable Dependiente (Target)
+
+### Tipos Permitidos
+1. **Ventas en valor monetario** (revenue, sales amount)
+2. **Ventas en volumen** (units sold)
+3. **Conversiones o KPI** (leads, registrations, purchases)
+
+### Campos Mínimos Requeridos
+- ✅ **Fecha** (obligatorio)
+- ✅ **Variable objetivo** (obligatorio)
+- ⚠️ **Unidad geográfica** (opcional, pero recomendado para panel data)
+
+### Reglas de Fecha
+- **Formato**: `YYYYMMDD` preferido (ej: `20210125`)
+- **Parsing**: Probar múltiples formatos automáticamente:
+  - `YYYYMMDD`, `YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY`
+  - ISO 8601: `YYYY-MM-DDTHH:MM:SS`
+- **Granularidad consistente**: Todo el dataset debe ser semanal O mensual, no mezclar
+
+### Week-to-Month Rollup
+**Regla**: Cuando una semana cae en dos meses diferentes:
+```python
+# Asignar la semana al mes con mayor cantidad de días
+if week spans two months:
+    assign to month with more days from that week
+    
+# Ejemplo:
+# Semana: 2021-01-28 a 2021-02-03
+# Enero: 4 días (28, 29, 30, 31)
+# Febrero: 3 días (1, 2, 3)
+# → Asignar a Enero
+```
+
+### Validaciones Obligatorias
+```python
+# En backend/mmm/ingest/service.py
+def validate_target_data(df):
+    assert 'date' in df.columns, "Missing date column"
+    assert target_column in df.columns, "Missing target variable"
+    assert df[target_column].notna().all(), "Nulls in target not allowed"
+    assert (df[target_column] >= 0).all(), "Negative values in target"
+    
+    # Verificar granularidad consistente
+    date_diffs = df['date'].diff().dropna().unique()
+    assert len(date_diffs) <= 2, "Inconsistent time granularity"
+```
+
+---
+
+## Variables Independientes (Medios)
+
+### Estructura por Canal
+Cada canal de marketing DEBE incluir:
+
+1. ✅ **Fecha** (mismo formato que target)
+2. ✅ **Unidad geográfica** (debe coincidir con target si aplica)
+3. ✅ **Métrica de actividad** (para modelado):
+   - Impresiones
+   - GRPs (Gross Rating Points)
+   - Clicks
+   - Asistentes
+   - Views
+   - Reach
+4. ✅ **Inversión (Spend)** (para cálculo de ROI)
+
+### Convención de Nombres
+```
+# ✅ RECOMENDADO
+Channel0_impression  → actividad
+Channel0_spend       → inversión
+
+Channel1_impression
+Channel1_spend
+
+# ⚠️ ALTERNATIVAS ACEPTADAS
+Channel0_clicks      → actividad
+Channel0_cost        → inversión (detectar como spend)
+
+Channel2_GRPs
+Channel2_investment
+
+# ❌ EVITAR (ambiguo)
+Channel0_metric
+Channel0_data
+```
+
+### Separación Activity/Spend
+```python
+# LA ACTIVIDAD entra al modelo DLM
+activity_columns = [
+    'Channel0_impression',
+    'Channel1_impression',
+    'Channel2_clicks'
+]
+
+# EL SPEND solo para ROI, NO entra al modelo
+spend_columns = [
+    'Channel0_spend',
+    'Channel1_spend', 
+    'Channel2_cost'
+]
+
+# NUNCA usar ambos del mismo canal en el modelo
+# Razón: spend/impression es casi constante → multicolinealidad
+```
+
+---
+
+## Alineación Temporal y Geográfica
+
+### Regla Obligatoria
+**Todos los datasets deben quedar perfectamente alineados**:
+
+```python
+# Verificar alineación
+def validate_alignment(target_df, media_df):
+    # 1. Mismas fechas
+    assert set(target_df['date']) == set(media_df['date']), \
+        "Date mismatch between target and media"
+    
+    # 2. Mismas geografías (si aplica)
+    if 'geo' in target_df.columns and 'geo' in media_df.columns:
+        assert set(target_df['geo']) == set(media_df['geo']), \
+            "Geography mismatch"
+    
+    # 3. Misma granularidad
+    target_freq = infer_frequency(target_df['date'])
+    media_freq = infer_frequency(media_df['date'])
+    assert target_freq == media_freq, \
+        f"Frequency mismatch: target={target_freq}, media={media_freq}"
+```
+
+### Panel Data Completo
+Si hay geografía, verificar completitud del panel:
+```python
+# Debe existir una fila por cada (geo, time)
+expected_rows = n_geos * n_periods
+actual_rows = len(df)
+
+completeness = actual_rows / expected_rows
+if completeness < 0.95:
+    warn("Panel is incomplete: {completeness*100:.1f}% coverage")
+```
+
+---
+
+## Campos Opcionales
+
+### Controls (Variables de Control)
+- `population`: Población por geo (control estructural)
+- `GQV`: Google Query Volume
+- `Promo`: Indicador de promociones
+- `Organic_*`: Tráfico orgánico
+- Entran al modelo SIN transformación de adstock/saturación
+
+### Competitors (Competencia)
+- `Competitor_Sales`: Ventas de competidores
+- Restricción: `β ≤ 0` (impacto negativo esperado)
+
+### Derived (Calculadas)
+- `revenue_per_conversion`: Se puede calcular pero no entra al modelo
+- Útil para análisis post-hoc
+
+---
+
+## Detección Automática en Ingesta
+
+### Auto-detect Roles
+```python
+def auto_detect_column_roles(df):
+    roles = {}
+    
+    for col in df.columns:
+        # Ignorar índices técnicos
+        if col.startswith('column') and df[col].dtype == 'int64':
+            if list(df[col]) == list(range(len(df))):
+                roles[col] = 'ignore'
+        
+        # Detectar fecha
+        elif 'date' in col.lower() or 'time' in col.lower():
+            roles[col] = 'date'
+        
+        # Detectar geografía
+        elif 'geo' in col.lower() or 'region' in col.lower():
+            roles[col] = 'geo'
+        
+        # Detectar actividad
+        elif any(x in col.lower() for x in ['impression', 'click', 'grp', 'view']):
+            channel = extract_channel_name(col)
+            roles[col] = {'role': 'activity', 'channel': channel}
+        
+        # Detectar spend
+        elif any(x in col.lower() for x in ['spend', 'cost', 'investment']):
+            channel = extract_channel_name(col)
+            roles[col] = {'role': 'spend', 'channel': channel}
+        
+        # Detectar controles
+        elif col.lower() in ['population', 'gqv', 'promo']:
+            roles[col] = 'control'
+        
+        # Detectar competidores
+        elif 'competitor' in col.lower():
+            roles[col] = 'competitor'
+    
+    return roles
+```
+
+---
+
+## Reporte de Calidad de Datos
+
+### Métricas a Calcular
+Al subir un dataset, generar reporte con:
+
+1. **Completitud**:
+   - % de valores no nulos por columna
+   - Completitud del panel (si hay geo)
+
+2. **Consistencia**:
+   - Rango de fechas
+   - Frecuencia detectada (weekly/monthly)
+   - Número de geos
+
+3. **Calidad de Medios**:
+   - % de ceros por canal (sparsity)
+   - Rango de valores (min, max, mean)
+   - Outliers detectados (> 3 std)
+
+4. **Alertas**:
+   - ⚠️ "Channel2 tiene 64% de ceros (canal intermitente)"
+   - ⚠️ "3 semanas con valores faltantes en Geo5"
+   - ⚠️ "Formato de fecha inconsistente detectado"
+
+**Endpoint**: `GET /api/v1/projects/{project_id}/ingest/quality`
+
+---
+
+## Ejemplo de Dataset Válido
+
+```csv
+column00,geo,time,conversions,Channel0_impression,Channel0_spend,Channel1_impression,Channel1_spend,population,Competitor_Sales
+0,Geo0,2021-01-25,1500000,120345.67,5000,89234.12,3500,500000,800000
+1,Geo0,2021-02-01,1520000,125000.00,5100,91000.00,3600,500000,810000
+2,Geo1,2021-01-25,980000,85000.00,3200,67000.00,2800,350000,600000
+```
+
+**Validaciones que pasa**:
+- ✅ Fechas consistentes (semanales)
+- ✅ Cada canal tiene impression + spend
+- ✅ Variable objetivo positiva
+- ✅ Panel completo (2 geos × 2 períodos = 4 filas)
+- ✅ column00 será auto-ignorado
+
+**Mapeo resultante**:
+- `column00` → ignore
+- `geo` → geo
+- `time` → date
+- `conversions` → target
+- `Channel0_impression` → activity (Channel0)
+- `Channel0_spend` → spend (Channel0)
+- `population` → control
+- `Competitor_Sales` → competitor

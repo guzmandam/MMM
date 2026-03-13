@@ -1,0 +1,79 @@
+---
+description: Database schema and data storage patterns
+globs: backend/db/**/*.py
+alwaysApply: false
+---
+
+# Database Schema
+
+## Two-Database Strategy
+
+### SQLite (`storage/mmm_auth.sqlite`)
+- **Purpose**: Authentication only
+- **Tables**:
+  - `users`: id, email, display_name, password_hash, timestamps
+  - `sessions`: id (jti), user_id, created_at, expires_at, revoked
+- **Access**: `backend/auth/sqlite_repo.py`
+
+### DuckDB (`storage/workspaces/{user_id}.duckdb`)
+- **Purpose**: Analytics per user
+- **Isolation**: One file per user for complete data separation
+- **Portability**: Copy `.duckdb` file to migrate workspace
+
+## DuckDB Schema
+
+### Core Tables
+1. **projects**: MMM project metadata
+   - project_id, name, target_column, date_column, geo_column, granularity
+
+2. **raw_data**: Original uploaded CSV
+   - project_id, row_id, data (JSON)
+
+3. **column_mappings**: Column role assignments
+   - project_id, column_name, role, channel_name, sign_constraint
+   - Roles: `ignore`, `target`, `date`, `geo`, `activity`, `spend`, `control`, `competitor`, `derived`
+
+4. **panel_data**: Normalized aligned data
+   - project_id, geo, time_period, column_name, value
+
+5. **hyperparameters**: Optimized λ, α, γ per channel
+   - project_id, channel_name, lambda_val, alpha_val, gamma_val, metric_value
+
+6. **transformed_data**: Post-transformation values
+   - project_id, geo, time_period, channel_name, raw_activity, after_adstock, after_saturation
+
+7. **model_results**: DLM outputs
+   - project_id, geo, time_period, component, beta_value, contribution
+
+8. **model_diagnostics**: Validation metrics
+   - project_id, metric_name, metric_value, thresholds, status, explanation
+
+9. **roi_results**: ROI calculations
+   - project_id, channel_name, total_spend, total_contribution, avg_roi, marginal_roi, optimal_spend
+
+## Query Patterns
+
+### Use DuckDB for Analytics
+```python
+# ✅ GOOD: Columnar operations
+df = conn.execute("""
+    SELECT geo, time_period, SUM(contribution) 
+    FROM model_results 
+    WHERE project_id = ? 
+    GROUP BY geo, time_period
+""", [project_id]).df()
+```
+
+### Don't Mix Concerns
+```python
+# ❌ BAD: Auth query in DuckDB
+# Auth queries ONLY in SQLite
+
+# ❌ BAD: Analytics in SQLite
+# Analytics ONLY in DuckDB
+```
+
+**Locations**:
+- `backend/db/sqlite_init.py`: SQLite DDL
+- `backend/db/duckdb_init.py`: DuckDB DDL
+- `backend/mmm/common/duckdb_manager.py`: Connection pooling

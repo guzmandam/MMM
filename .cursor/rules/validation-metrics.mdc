@@ -1,0 +1,90 @@
+---
+description: Validation metrics and acceptance criteria
+globs: backend/mmm/validate/**/*.py
+alwaysApply: false
+---
+
+# Validation Metrics
+
+## Statistical Diagnostics
+
+### 1. RMSE (Root Mean Square Error)
+```python
+rmse = np.sqrt(np.mean((y_true - y_pred)**2))
+```
+- Lower is better
+- **Thresholds**:
+  - Green: normalized RMSE < 0.05 (5%)
+  - Yellow: 0.05 - 0.10
+  - Red: > 0.10
+
+### 2. MAPE (Mean Absolute Percentage Error)
+```python
+mape = np.mean(np.abs((y_true - y_pred) / y_true)) * 100
+```
+- Lower is better
+- **Thresholds**:
+  - Green: < 5%
+  - Yellow: 5% - 10%
+  - Red: > 10%
+
+### 3. Durbin-Watson (Autocorrelation)
+```python
+from scipy.stats import durbin_watson
+dw = durbin_watson(residuals)
+```
+- Tests for autocorrelation in residuals
+- **Interpretation**:
+  - ~2.0 = no autocorrelation (ideal)
+  - <1.5 or >2.5 = concern
+- **Thresholds**:
+  - Green: 1.5 - 2.5
+  - Yellow: 1.0 - 1.5 or 2.5 - 3.0
+  - Red: < 1.0 or > 3.0
+
+### 4. Shapiro-Wilk (Normality)
+```python
+from scipy.stats import shapiro
+stat, p_value = shapiro(residuals)
+```
+- Tests if residuals are normally distributed
+- **Interpretation**: High p-value = normal distribution
+- **Thresholds**:
+  - Green: p > 0.10
+  - Yellow: 0.01 < p ≤ 0.10
+  - Red: p ≤ 0.01
+
+## Economic Consistency
+
+### Rule: Count Negative Contributions
+- **Own media** (activity channels): should be ≥ 0
+- **Competitors**: should be ≤ 0
+- **Table output**: Count periods with wrong sign per channel
+
+```python
+# Example check
+positive_count = (contributions > 0).sum()
+negative_count = (contributions < 0).sum()
+if channel_type == 'own' and negative_count > total * 0.10:
+    status = 'yellow'  # >10% wrong sign
+```
+
+## Stability Checks
+
+### Base Stability
+- Coefficient of variation of base over time
+- **Target**: CV < 0.15 (15%)
+
+### Beta Coherence
+- Check if betas evolve smoothly (no abrupt jumps)
+- Flag channels with high CV or erratic patterns
+
+## Report Format
+All validations must output:
+1. **Metric name** and **value**
+2. **Status**: green/yellow/red
+3. **Thresholds** used
+4. **Explanation**: Plain language interpretation
+5. **What it means**: Context for non-experts
+
+**Location**: `backend/mmm/validate/service.py`

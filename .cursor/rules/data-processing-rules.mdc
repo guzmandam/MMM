@@ -1,0 +1,60 @@
+---
+description: Hard rules for data processing and transformations
+globs: backend/mmm/**/*.py
+alwaysApply: false
+---
+
+# Data Processing Hard Rules
+
+## 1. Auto-Ignore `column00`
+- **When**: Detecting columns during ingestion
+- **Rule**: If column is sequential integer (0,1,2,...) and name starts with "column", auto-assign `role='ignore'`
+- **Location**: `backend/mmm/mapping/service.py → auto_detect_roles()`
+
+## 2. Activity vs Spend Separation
+- **Rule**: NEVER allow both spend and activity from same channel into DLM
+- `*_impression` → `role='activity'` → enters DLM as predictor
+- `*_spend` → `role='spend'` → ONLY for ROI calculation, never in model
+- **Reason**: `spend/impression` ratio is nearly constant per channel → multicolinearity
+- **Validation**: `backend/mmm/mapping/service.py → validate_mapping()` must reject dual usage
+
+```python
+# ❌ BAD
+channels_in_dlm = ['Channel0_impression', 'Channel0_spend']
+
+# ✅ GOOD
+channels_in_dlm = ['Channel0_impression']  # only activity
+roi_calculation_uses = ['Channel0_spend']   # spend separate
+```
+
+## 3. Sparsity Handling
+- **Trigger**: If channel has >50% zero values
+- **Actions**:
+  - Mark as `sparse`
+  - Apply adstock with caution (reset on long zero streaks to avoid "memory leak")
+  - Add warning in report about lower confidence
+- **Severe**: If >80% zeros, suggest exclusion
+- **Location**: `backend/mmm/common/sparsity.py`
+
+## 4. Population as Structural Control
+- `population` enters DLM WITHOUT adstock/saturation
+- Acts as geo-level intercept (proxy for market size)
+- Constant within geo across time
+- **Location**: `backend/mmm/model/service.py → fit_dlm()`
+
+## 5. Competitor Sales Constraint
+- Force `β_competitor ≤ 0` (negative or zero impact)
+- If unconstrained estimate gives `β > 0`, clamp to 0 and log warning
+- **Location**: `backend/mmm/model/service.py → fit_dlm()` as regression constraint
+
+## 6. Date Parsing and Rollup
+- Support `YYYYMMDD` format, try multiple parsers
+- **Week-to-month rollup**: Assign week to month with most days
+- Validate consistent granularity (weekly or monthly) across all datasets
+
+## Transformation Order
+1. Parse dates → normalize
+2. Align panel (date × geo × channel)
+3. Apply adstock (channel-specific λ)
+4. Apply Hill saturation (channel-specific α, γ)
+5. Transformed variable enters DLM

@@ -1,0 +1,13 @@
+#root {
+  width: 100%;
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.app-content {
+  width: min(1320px, calc(100% - 2rem));
+  margin: 0 auto;
+  padding-bottom: 2rem;
+}

@@ -1,0 +1,708 @@
+---
+description: Visualization requirements and ROI calculation specifications
+globs: backend/mmm/{report,roi}/**/*.py
+alwaysApply: false
+---
+
+# Visualizations and ROI
+
+## Required Visualizations
+
+### 1. Sales Decomposition (Stacked Chart) ✅ MANDATORY
+
+**Type**: Stacked area chart
+**Purpose**: Show how total sales break down into components over time
+
+**Components to stack** (bottom to top):
+1. Base (structural baseline)
+2. Seasonality (if enabled)
+3. Channel 1 contribution
+4. Channel 2 contribution
+5. Channel N contribution
+6. Controls (population, promo, etc.)
+7. Competitor effect (if negative, shows as gap)
+
+**X-axis**: Time periods (dates)
+**Y-axis**: Sales/conversions (actual values)
+
+**Must include**:
+- Line overlay for actual values
+- Line overlay for predicted values
+- Legend with color coding per component
+- Percentage labels showing contribution %
+
+```python
+# Data structure for frontend
+{
+  "time_series": [
+    {
+      "time_period": "2021-01-25",
+      "actual": 422000000,
+      "predicted": 418500000,
+      "base": 211000000,
+      "seasonality": 21100000,
+      "Channel0": 42200000,
+      "Channel1": 21100000,
+      "Channel2": 8440000,
+      "Channel3": 63300000,
+      "Channel4": 33760000,
+      "controls": 17600000
+    },
+    # ... more periods
+  ]
+}
+```
+
+**Frontend component**: `StackedContribution.tsx` using Recharts `<AreaChart>`
+
+---
+
+### 2. Dynamic Betas Evolution ✅ MANDATORY
+
+**Type**: Multi-line chart
+**Purpose**: Show how channel coefficients change over time
+
+**Lines**: One per channel (β_i,t)
+**X-axis**: Time periods
+**Y-axis**: Beta coefficient value
+
+**Must include**:
+- Smooth lines (no markers for cleaner look)
+- Legend with channel names
+- Tooltip showing exact beta value on hover
+- Shaded confidence bands (optional, if available)
+
+```python
+# Data structure
+{
+  "dynamic_betas": {
+    "time_periods": ["2021-01-25", "2021-02-01", ...],
+    "channels": {
+      "Channel0": [0.045, 0.044, 0.046, ...],
+      "Channel1": [0.032, 0.033, 0.031, ...],
+      "Channel2": [0.028, 0.000, 0.000, ...],
+      "Channel3": [0.058, 0.059, 0.060, ...],
+      "Channel4": [0.041, 0.040, 0.042, ...]
+    }
+  }
+}
+```
+
+**Interpretation note**: Include text explaining if betas are stable or show trends
+
+**Frontend component**: `DynamicBetasChart.tsx` using Recharts `<LineChart>`
+
+---
+
+### 3. Saturation Curves by Channel ✅ MANDATORY
+
+**Type**: Scatter + line chart (one per channel, can be small multiples)
+**Purpose**: Show diminishing returns for each channel
+
+**Per channel chart**:
+- **Curve**: Hill function S-curve (normalized)
+- **Current point**: Red dot showing where channel operates now
+- **Optimal point**: Green dot showing recommended spend level
+- **Half-saturation**: Dotted vertical line at γ
+
+**X-axis**: Normalized spend (0 to 1, where 1 = max observed)
+**Y-axis**: Normalized response (0 to 1)
+
+```python
+# Data structure per channel
+{
+  "channel": "Channel0",
+  "curve_points": [
+    {"spend_normalized": 0.0, "response_normalized": 0.0},
+    {"spend_normalized": 0.1, "response_normalized": 0.18},
+    {"spend_normalized": 0.2, "response_normalized": 0.35},
+    # ... 50-100 points for smooth curve
+    {"spend_normalized": 1.0, "response_normalized": 0.95}
+  ],
+  "current_operating_point": {
+    "spend_normalized": 0.72,
+    "response_normalized": 0.86
+  },
+  "optimal_operating_point": {
+    "spend_normalized": 0.45,
+    "response_normalized": 0.65
+  },
+  "half_saturation_point": {
+    "spend_normalized": 0.30,
+    "response_normalized": 0.50
+  }
+}
+```
+
+**Color coding**:
+- Green zone: Efficient (before optimal)
+- Yellow zone: Approaching saturation (near optimal)
+- Red zone: Over-saturated (past optimal)
+
+**Frontend component**: `SaturationCurves.tsx` using Recharts `<ScatterChart>` + `<LineChart>`
+
+---
+
+## ROI Calculation
+
+### Average ROI
+**Formula**:
+```
+ROI_avg = Total Contribution / Total Spend
+```
+
+**Interpretation**: For every $1 spent, how many $ of sales were generated on average
+
+```python
+def calculate_avg_roi(channel_name, contributions_df, spend_df):
+    total_contribution = contributions_df[
+        contributions_df['component'] == channel_name
+    ]['contribution'].sum()
+    
+    total_spend = spend_df[
+        spend_df['channel'] == channel_name
+    ]['spend'].sum()
+    
+    return total_contribution / total_spend
+```
+
+---
+
+### Marginal ROI
+**Formula**:
+```
+ROI_marginal = d(Contribution) / d(Spend)
+```
+
+**Interpretation**: If we increase spend by $1 TODAY, how much additional sales do we get
+
+**Calculation method**:
+1. Take current spend level `s`
+2. Calculate contribution at `s`
+3. Calculate contribution at `s + δ` (small increment, e.g., 1% of current)
+4. Marginal ROI = `(contribution(s+δ) - contribution(s)) / δ`
+
+```python
+def calculate_marginal_roi(channel_name, current_spend, alpha, gamma):
+    """
+    Use derivative of Hill function to estimate marginal return
+    """
+    # Current response
+    current_response = hill_function(current_spend, alpha, gamma)
+    
+    # Response at slight increase
+    delta = current_spend * 0.01
+    increased_response = hill_function(current_spend + delta, alpha, gamma)
+    
+    # Marginal return
+    marginal_return = (increased_response - current_response) / delta
+    
+    # Convert to $ using current beta
+    marginal_roi = marginal_return * current_beta
+    
+    return marginal_roi
+```
+
+---
+
+### Efficiency Ratio
+**Formula**:
+```
+Efficiency Ratio = ROI_marginal / ROI_avg
+```
+
+**Interpretation**:
+- **~1.0**: Channel is efficient (marginal = average)
+- **0.7-0.9**: Still acceptable, slight saturation
+- **0.5-0.7**: Approaching saturation
+- **< 0.5**: Strongly saturated, reduce spend
+
+**Status mapping**:
+```python
+def get_roi_status(efficiency_ratio):
+    if efficiency_ratio >= 0.70:
+        return 'green', 'efficient'
+    elif efficiency_ratio >= 0.50:
+        return 'yellow', 'approaching_saturation'
+    else:
+        return 'red', 'saturated'
+```
+
+---
+
+### ROI Summary Table ✅ MANDATORY
+
+**Columns**:
+1. Channel name
+2. Total spend ($)
+3. Total contribution ($)
+4. Average ROI (ratio)
+5. Marginal ROI (ratio)
+6. Efficiency ratio (%)
+7. Status (green/yellow/red)
+8. Recommendation (text)
+
+**Example row**:
+```json
+{
+  "channel": "Channel0",
+  "total_spend": 40501713,
+  "total_contribution": 6593071411,
+  "avg_roi": 162.79,
+  "marginal_roi": 54.93,
+  "efficiency_ratio": 0.34,
+  "efficiency_label": "ROI marginal es 34% del promedio → rendimientos decrecientes fuertes",
+  "status": "yellow",
+  "recommendation": "Reducir inversión 15-20%. Cada peso adicional genera solo 0.34 de retorno vs 1.0 en punto óptimo."
+}
+```
+
+**Sort order**: By efficiency_ratio descending (most efficient first)
+
+**Frontend component**: `ROITable.tsx` using Shadcn `<Table>`
+
+---
+
+## Validation Summary Tables
+
+### Economic Consistency Table ✅ MANDATORY
+
+**Purpose**: Count periods with wrong sign
+
+**Columns**:
+1. Channel name
+2. Positive periods (count)
+3. Negative periods (count)
+4. Total periods
+5. Status (green if <10% wrong sign)
+6. Note (if applicable)
+
+**Example**:
+```json
+{
+  "channels": [
+    {
+      "channel": "Channel0",
+      "positive_periods": 148,
+      "negative_periods": 8,
+      "total_periods": 156,
+      "wrong_sign_pct": 5.1,
+      "status": "green"
+    },
+    {
+      "channel": "Channel2",
+      "positive_periods": 52,
+      "negative_periods": 4,
+      "total_periods": 56,
+      "wrong_sign_pct": 7.1,
+      "status": "yellow",
+      "note": "Solo 56 periodos activos de 156 (canal intermitente)"
+    },
+    {
+      "channel": "Competitor_Sales",
+      "positive_periods": 12,
+      "negative_periods": 144,
+      "total_periods": 156,
+      "wrong_sign_pct": 7.7,
+      "status": "green",
+      "note": "Esperado negativo (competidor)"
+    }
+  ]
+}
+```
+
+**Frontend component**: `ValidationSemaphore.tsx` (includes this table)
+
+---
+
+### Statistical Diagnostics Table ✅ MANDATORY
+
+**Purpose**: Show model fit quality metrics
+
+**Columns**:
+1. Metric name (label)
+2. Value
+3. Status (green/yellow/red semaphore)
+4. Explanation
+5. "What it means" (collapsible)
+
+**Metrics** (see validation-metrics.mdc for formulas):
+- RMSE
+- MAPE
+- Durbin-Watson
+- Shapiro-Wilk
+
+**Frontend component**: `ValidationSemaphore.tsx`
+
+---
+
+## Export Requirements
+
+All visualizations must be exportable:
+
+1. **Excel export**: Include data tables for each visualization
+2. **PNG export**: Charts as images
+3. **JSON export**: Complete data for reproducibility
+
+**Endpoint**: 
+- `GET /api/v1/projects/{project_id}/report/export/excel`
+- Response: Excel file with multiple sheets
+
+**Excel sheets**:
+1. `Summary`: High-level metrics
+2. `Contributions`: Time series decomposition
+3. `Betas`: Dynamic betas over time
+4. `Saturation`: Curve points per channel
+5. `ROI`: ROI summary table
+6. `Validation`: Diagnostics tables
+
+**Frontend component**: `ExportButtons.tsx`
+
+---
+
+## Reproducibility Requirements
+
+The system MUST support exporting and loading intermediate artifacts for reproducibility.
+
+### 1. Export/Load Transformed Data
+
+**Purpose**: Save preprocessed data to reproduce model without re-running optimization
+
+**Export endpoint**: `POST /api/v1/projects/{project_id}/export/transformed`
+
+**Response**: JSON file with transformed data
+```json
+{
+  "project_id": "a1b2c3d4...",
+  "export_date": "2024-03-15T10:30:00Z",
+  "granularity": "weekly",
+  "transformed_data": [
+    {
+      "geo": "Geo0",
+      "time_period": "2021-01-25",
+      "channel": "Channel0",
+      "raw_activity": 120345.67,
+      "after_adstock": 125678.90,
+      "after_saturation": 0.7234
+    },
+    // ... all rows
+  ],
+  "metadata": {
+    "n_geos": 40,
+    "n_periods": 156,
+    "n_channels": 5
+  }
+}
+```
+
+**Import endpoint**: `POST /api/v1/projects/{project_id}/import/transformed`
+
+**Request**: Multipart form with JSON file
+```python
+# Backend validation
+def validate_transformed_import(uploaded_file, project_id):
+    data = json.load(uploaded_file)
+    
+    # Check required fields
+    assert 'transformed_data' in data
+    assert 'project_id' in data
+    
+    # Validate schema
+    for row in data['transformed_data']:
+        assert 'geo' in row
+        assert 'time_period' in row
+        assert 'channel' in row
+        assert 'after_saturation' in row  # Must have final transformed value
+    
+    # Insert into transformed_data table
+    conn.executemany("""
+        INSERT INTO transformed_data 
+        (project_id, geo, time_period, channel_name, 
+         raw_activity, after_adstock, after_saturation)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, rows)
+```
+
+---
+
+### 2. Export/Load Estimated Parameters
+
+**Purpose**: Save optimized hyperparameters and model coefficients to reproduce results exactly
+
+**Export endpoint**: `POST /api/v1/projects/{project_id}/export/parameters`
+
+**Response**: JSON file with all parameters
+```json
+{
+  "project_id": "a1b2c3d4...",
+  "export_date": "2024-03-15T10:30:00Z",
+  "model_version": "dlm_v1",
+  
+  "hyperparameters": [
+    {
+      "channel": "Channel0",
+      "lambda": 0.52,
+      "alpha": 2.1,
+      "gamma": 0.45,
+      "optimization_metric": "rmse",
+      "optimization_value": 0.0312,
+      "n_trials": 200
+    },
+    // ... all channels
+  ],
+  
+  "model_config": {
+    "seasonality_enabled": true,
+    "seasonality_frequency": 52,
+    "fourier_degree": 3,
+    "train_test_split": 0.8,
+    "autoregressive_lag": false,
+    "discount_factor_base": 0.95,
+    "discount_factor_channels": 0.90
+  },
+  
+  "beta_priors": {
+    "Channel0": 0.045,
+    "Channel1": 0.032,
+    "Channel2": 0.028,
+    "Channel3": 0.058,
+    "Channel4": 0.041,
+    "population": 0.00005,
+    "Competitor_Sales": -0.012
+  },
+  
+  "column_mapping": [
+    {"column": "conversions", "role": "target"},
+    {"column": "time", "role": "date"},
+    {"column": "geo", "role": "geo"},
+    {"column": "Channel0_impression", "role": "activity", "channel": "Channel0"},
+    {"column": "Channel0_spend", "role": "spend", "channel": "Channel0"},
+    // ... all mappings
+  ]
+}
+```
+
+**Import endpoint**: `POST /api/v1/projects/{project_id}/import/parameters`
+
+**Request**: Multipart form with JSON file
+```python
+# Backend processing
+def import_parameters(uploaded_file, project_id):
+    params = json.load(uploaded_file)
+    
+    # 1. Import hyperparameters
+    for hp in params['hyperparameters']:
+        conn.execute("""
+            INSERT INTO hyperparameters 
+            (project_id, channel_name, lambda_val, alpha_val, gamma_val,
+             metric_name, metric_value, n_trials)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, [
+            project_id, hp['channel'], hp['lambda'], hp['alpha'], hp['gamma'],
+            hp['optimization_metric'], hp['optimization_value'], hp['n_trials']
+        ])
+    
+    # 2. Store model config
+    conn.execute("""
+        UPDATE projects 
+        SET model_config = ?
+        WHERE project_id = ?
+    """, [json.dumps(params['model_config']), project_id])
+    
+    # 3. Store beta priors (for reproducibility)
+    conn.execute("""
+        INSERT INTO model_metadata (project_id, beta_priors)
+        VALUES (?, ?)
+    """, [project_id, json.dumps(params['beta_priors'])])
+    
+    # 4. Import column mappings
+    for mapping in params['column_mapping']:
+        conn.execute("""
+            INSERT INTO column_mappings 
+            (project_id, column_name, role, channel_name)
+            VALUES (?, ?, ?, ?)
+        """, [project_id, mapping['column'], mapping['role'], 
+              mapping.get('channel')])
+    
+    return {"ok": True, "message": "Parameters imported successfully"}
+```
+
+---
+
+### 3. Excel Export with All Results ✅ MANDATORY
+
+**Endpoint**: `GET /api/v1/projects/{project_id}/report/export/excel`
+
+**Excel structure**: One workbook with multiple sheets
+
+#### Sheet 1: Summary
+- Project metadata
+- Model diagnostics (RMSE, MAPE, etc.)
+- Economic consistency summary
+- Top performers / saturated channels
+
+#### Sheet 2: Contributions
+| Time Period | Geo | Actual | Predicted | Base | Seasonality | Channel0 | Channel1 | ... | Controls |
+|------------|-----|--------|-----------|------|-------------|----------|----------|-----|----------|
+| 2021-01-25 | Geo0 | 1500000 | 1482000 | 750000 | 75000 | 150000 | 90000 | ... | 50000 |
+
+#### Sheet 3: Dynamic Betas
+| Time Period | Geo | Channel0_beta | Channel1_beta | Channel2_beta | ... |
+|------------|-----|---------------|---------------|---------------|-----|
+| 2021-01-25 | Geo0 | 0.045 | 0.032 | 0.028 | ... |
+
+#### Sheet 4: Saturation
+| Channel | Spend_Normalized | Response_Normalized | Is_Current_Point | Is_Optimal_Point |
+|---------|------------------|---------------------|------------------|------------------|
+| Channel0 | 0.0 | 0.0 | FALSE | FALSE |
+| Channel0 | 0.1 | 0.18 | FALSE | FALSE |
+| Channel0 | 0.72 | 0.86 | TRUE | FALSE |
+| Channel0 | 0.45 | 0.65 | FALSE | TRUE |
+
+#### Sheet 5: ROI
+| Channel | Total_Spend | Total_Contribution | Avg_ROI | Marginal_ROI | Efficiency_Ratio | Status | Recommendation |
+|---------|-------------|-------------------|---------|--------------|------------------|--------|----------------|
+| Channel0 | 40501713 | 6593071411 | 162.79 | 54.93 | 0.34 | yellow | Reduce spend 15-20% |
+
+#### Sheet 6: Hyperparameters
+| Channel | Lambda | Alpha | Gamma | Optimization_Metric | Metric_Value | N_Trials |
+|---------|--------|-------|-------|---------------------|--------------|----------|
+| Channel0 | 0.52 | 2.1 | 0.45 | rmse | 0.0312 | 200 |
+
+#### Sheet 7: Economic Consistency
+| Channel | Positive_Periods | Negative_Periods | Total_Periods | Wrong_Sign_Pct | Status |
+|---------|------------------|------------------|---------------|----------------|--------|
+| Channel0 | 148 | 8 | 156 | 5.1% | green |
+
+#### Sheet 8: Raw Data (optional)
+Original uploaded data for reference
+
+**Python implementation**:
+```python
+import openpyxl
+from openpyxl.styles import Font, PatternFill
+
+def export_excel(project_id):
+    # Get all data
+    report = get_full_report(project_id)
+    
+    # Create workbook
+    wb = openpyxl.Workbook()
+    
+    # Create each sheet
+    create_summary_sheet(wb, report)
+    create_contributions_sheet(wb, report)
+    create_betas_sheet(wb, report)
+    create_saturation_sheet(wb, report)
+    create_roi_sheet(wb, report)
+    create_hyperparameters_sheet(wb, report)
+    create_economic_consistency_sheet(wb, report)
+    
+    # Save to BytesIO for download
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    return output
+```
+
+**Frontend download**:
+```typescript
+async function downloadExcel(projectId: string) {
+  const response = await fetch(
+    `/api/v1/projects/${projectId}/report/export/excel`
+  );
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `mmm_report_${projectId}.xlsx`;
+  a.click();
+}
+```
+
+---
+
+### 4. Complete Reproducibility Workflow
+
+**Scenario**: Share complete analysis with another analyst
+
+**Steps**:
+
+1. **Export everything**:
+   ```bash
+   # Download transformed data
+   curl -o transformed.json \
+     https://api.example.com/projects/{id}/export/transformed
+   
+   # Download parameters
+   curl -o parameters.json \
+     https://api.example.com/projects/{id}/export/parameters
+   
+   # Download Excel report
+   curl -o report.xlsx \
+     https://api.example.com/projects/{id}/report/export/excel
+   ```
+
+2. **Create new project on different instance**:
+   ```bash
+   # Create project
+   PROJECT_ID=$(curl -X POST /api/v1/projects \
+     -d '{"name": "Reproduced Analysis"}' | jq -r '.data.project_id')
+   
+   # Upload original data
+   curl -X POST /api/v1/projects/$PROJECT_ID/ingest/upload \
+     -F "file=@original_data.csv"
+   
+   # Import parameters (includes column mapping)
+   curl -X POST /api/v1/projects/$PROJECT_ID/import/parameters \
+     -F "file=@parameters.json"
+   
+   # Import transformed data (skip re-optimization)
+   curl -X POST /api/v1/projects/$PROJECT_ID/import/transformed \
+     -F "file=@transformed.json"
+   
+   # Run model with imported parameters
+   curl -X POST /api/v1/projects/$PROJECT_ID/train/run \
+     --data '{"use_existing_parameters": true}'
+   ```
+
+3. **Verify reproducibility**:
+   - Results should match exactly
+   - Excel exports should be identical
+   - Diagnostics should be same
+
+---
+
+## Storage Considerations
+
+### Database Tables for Exports
+
+Add to DuckDB schema:
+```sql
+CREATE TABLE IF NOT EXISTS export_history (
+    export_id      VARCHAR PRIMARY KEY,
+    project_id     VARCHAR NOT NULL REFERENCES projects(project_id),
+    export_type    VARCHAR NOT NULL,  -- 'transformed' | 'parameters' | 'excel'
+    file_path      VARCHAR NOT NULL,
+    file_size_mb   DOUBLE,
+    created_at     TIMESTAMP DEFAULT current_timestamp,
+    created_by     VARCHAR NOT NULL
+);
+```
+
+### File Storage
+Store exports in: `storage/exports/{project_id}/{export_id}.{json|xlsx}`
+
+---
+
+## Location in Codebase
+
+**Backend**:
+- ROI calculation: `backend/mmm/roi/service.py`
+- Chart data assembly: `backend/mmm/report/service.py → assemble_report()`
+- Excel export: `backend/mmm/report/export.py → export_excel()`
+
+**Frontend**:
+- Charts: `frontend/src/components/report/`
+- Export: `frontend/src/components/report/ExportButtons.tsx`

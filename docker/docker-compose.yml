@@ -1,0 +1,27 @@
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    environment:
+      MMM_JWT_SECRET: mmm-dev-secret-0123456789-long-secret-value
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../storage:/app/storage
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token eyJhIjoiNWJiMDhiMjA0YmQ1MzkwNGM5ODk1YTg2NzZiYjM2M2UiLCJ0IjoiM2JmZDJhNDEtOGU2NS00NDc3LWJjMzctOTRiNDU3MjE5ZWUwIiwicyI6Ik9XRmtabVEyTVdVdE1ESmhPQzAwTURaakxXRmtNalV0TlRJNFpURTROVEpoTm1ZeiJ9
+    depends_on:
+      - frontend
+    restart: unless-stopped

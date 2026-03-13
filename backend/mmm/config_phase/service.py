@@ -1,0 +1,21 @@
+from __future__ import annotations
+
+import json
+
+
+def save_hyperparams_config(conn, project_id: str, payload: dict) -> None:
+    conn.execute(
+        """
+        UPDATE projects
+        SET model_config = ?, updated_at = current_timestamp
+        WHERE project_id = ?
+        """,
+        [json.dumps(payload), project_id],
+    )
+
+
+def get_hyperparams_config(conn, project_id: str) -> dict | None:
+    row = conn.execute("SELECT model_config FROM projects WHERE project_id = ?", [project_id]).fetchone()
+    if not row or row[0] is None:
+        return None
+    return json.loads(row[0])

@@ -1,0 +1,50 @@
+---
+description: Backend architecture patterns and folder structure
+globs: backend/**/*.py
+alwaysApply: false
+---
+
+# Backend Architecture
+
+## Folder Structure
+```
+backend/
+├── main.py              # FastAPI entrypoint
+├── config.py            # Settings (DB paths, JWT, CORS)
+├── dependencies.py      # Shared deps (get_db, get_current_user)
+├── auth/               # Authentication domain
+│   ├── router.py
+│   ├── models.py       # Dataclasses
+│   ├── schemas.py      # Pydantic models
+│   ├── service.py      # Business logic
+│   └── sqlite_repo.py  # Data access
+└── mmm/                # MMM core domain
+    ├── ingest/         # Phase 1: Data upload
+    ├── mapping/        # Phase 2: Column mapping
+    ├── transform/      # Phase 3: Adstock + Saturation
+    ├── optimize/       # Phase 4: Hyperparameter tuning
+    ├── model/          # Phase 5: DLM estimation
+    ├── validate/       # Phase 6: Diagnostics
+    ├── roi/            # Phase 7: ROI calculation
+    ├── report/         # Phase 8: Super report
+    └── common/         # Shared utilities
+```
+
+## Domain Organization Pattern
+Each domain (auth, mmm phases) should have:
+- `router.py`: FastAPI endpoints
+- `schemas.py`: Pydantic request/response models
+- `service.py`: Business logic (pure functions when possible)
+- `*_repo.py`: Database queries (DuckDB or SQLite)
+- `models.py`: Domain dataclasses (optional)
+
+## API Conventions
+- All endpoints under `/api/v1/`
+- JWT auth via `Authorization: Bearer <token>`
+- Standard response wrapper: `{"ok": bool, "data": ..., "error": ...}`
+- Project ID as path parameter: `/api/v1/projects/{project_id}/...`
+
+## Use `uv` for Python
+- `uv pip install <package>` for dependencies
+- `uv run <command>` to execute in virtualenv
+- Always update `pyproject.toml` when adding packages

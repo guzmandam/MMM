@@ -1,0 +1,114 @@
+---
+description: Frontend architecture and React patterns
+globs: frontend/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Frontend Structure
+
+## Folder Organization
+```
+frontend/src/
+├── main.tsx              # React entrypoint
+├── App.tsx               # Router + layout
+├── api/                  # HTTP client layer
+│   ├── client.ts         # Axios with JWT interceptor
+│   ├── auth.ts           # Auth endpoints
+│   └── mmm.ts            # MMM endpoints
+├── stores/               # Zustand state
+│   ├── authStore.ts
+│   └── pipelineStore.ts
+├── pages/
+│   ├── LoginPage.tsx
+│   ├── DashboardPage.tsx
+│   └── pipeline/         # 5-step wizard
+│       ├── UploadStep.tsx
+│       ├── MappingStep.tsx
+│       ├── ConfigStep.tsx
+│       ├── TrainStep.tsx
+│       └── ReportStep.tsx
+├── components/
+│   ├── layout/
+│   │   ├── Sidebar.tsx
+│   │   ├── Stepper.tsx
+│   │   └── PageShell.tsx
+│   ├── report/           # Super report components
+│   │   ├── NarrativeSummary.tsx
+│   │   ├── ParameterBreakdown.tsx
+│   │   ├── ValidationSemaphore.tsx
+│   │   ├── StackedContribution.tsx
+│   │   ├── SaturationCurves.tsx
+│   │   ├── DynamicBetasChart.tsx
+│   │   ├── ROITable.tsx
+│   │   └── ExportButtons.tsx
+│   └── ui/               # Reusable primitives
+│       ├── Button.tsx
+│       ├── Card.tsx
+│       └── ...
+├── hooks/
+│   ├── useAuth.ts
+│   └── usePipeline.ts
+└── lib/
+    ├── formatters.ts
+    └── constants.ts
+```
+
+## Component Patterns
+
+### Functional Components Only
+```tsx
+// ✅ GOOD
+export function MyComponent({ data }: Props) {
+  return <div>{data}</div>;
+}
+
+// ❌ BAD
+class MyComponent extends React.Component { }
+```
+
+### Custom Hooks for Reusable Logic
+```tsx
+// ✅ GOOD: Extract stateful logic
+function useChannelData(projectId: string) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    fetchChannels(projectId).then(setData);
+  }, [projectId]);
+  return data;
+}
+```
+
+### Type-Safe API Calls
+```typescript
+// Define types matching backend schemas
+interface SuperReportResponse {
+  ok: boolean;
+  data: {
+    project: ProjectInfo;
+    narrative: Narrative;
+    parameters: Parameters;
+    // ... match backend JSON
+  };
+}
+
+// Use in hooks
+const { data } = useQuery<SuperReportResponse>({
+  queryKey: ['report', projectId],
+  queryFn: () => api.mmm.getFullReport(projectId)
+});
+```
+
+## Styling
+- **Tailwind CSS** for utility classes
+- **Shadcn/ui** for component primitives
+- Colocate component-specific styles when needed
+
+## State Management
+- **Zustand** for global state (auth, pipeline state)
+- **React Query** for server state (cache API responses)
+- Local state for component-only concerns
+
+## Charting
+- **Recharts** for all visualizations
+- Use `<ResponsiveContainer>` for responsive sizing
+- Consistent color palette from `lib/constants.ts`
