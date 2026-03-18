@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 
+from backend.mmm.ingest.service import _raw_table_name
 from backend.projects.schemas import ProjectResponse
 
 
@@ -81,6 +82,8 @@ def delete_project(conn, user_id: str, project_id: str) -> bool:
     ]
     for table in tables:
         conn.execute(f"DELETE FROM {table} WHERE project_id = ?", [project_id])
+    raw_table = _raw_table_name(project_id)
+    conn.execute(f'DROP TABLE IF EXISTS "{raw_table}"')
     result = conn.execute(
         "DELETE FROM projects WHERE project_id = ?",
         [project_id],

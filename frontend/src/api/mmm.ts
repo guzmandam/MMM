@@ -74,11 +74,21 @@ export async function deleteProject(projectId: string) {
   return response.data.data as { deleted: boolean; project_id: string }
 }
 
-export async function uploadDataset(projectId: string, file: File) {
+export async function uploadDataset(
+  projectId: string,
+  file: File,
+  onProgress?: (pct: number) => void,
+) {
   const formData = new FormData()
   formData.append('file', file)
-  const response = await apiClient.post(`/projects/${projectId}/ingest/upload`, formData)
-  return response.data.data
+  const response = await apiClient.post(`/projects/${projectId}/ingest/upload`, formData, {
+    onUploadProgress: (event) => {
+      if (onProgress && event.total) {
+        onProgress(Math.round((event.loaded * 100) / event.total))
+      }
+    },
+  })
+  return response.data.data as { project_id: string; rows: number; columns: string[]; preview: any; quality: any }
 }
 
 export async function getPreview(projectId: string) {
@@ -161,6 +171,17 @@ function getFilenameFromDisposition(headerValue?: string) {
 
   const plainMatch = headerValue.match(/filename="?([^"]+)"?/i)
   return plainMatch?.[1] ?? null
+}
+
+export interface ActivitySeries {
+  dates: string[]
+  target: number[]
+  channels: Record<string, number[]>
+}
+
+export async function getActivitySeries(projectId: string): Promise<ActivitySeries> {
+  const response = await apiClient.get(`/projects/${projectId}/ingest/activity_series`)
+  return response.data.data as ActivitySeries
 }
 
 export async function downloadExport(projectId: string, kind: 'excel' | 'json' | 'params' | 'transformed') {
