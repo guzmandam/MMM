@@ -29,7 +29,7 @@ export interface ChannelConfig {
 }
 
 export interface HyperparameterConfig {
-  model_type: 'ridge' | 'xgboost' | 'mcmc' | 'advi'
+  model_type: 'ols' | 'ridge' | 'random_forest' | 'xgboost' | 'mcmc' | 'advi'
   seasonality_enabled: boolean
   seasonality_frequency: number
   fourier_degree: number
@@ -39,6 +39,9 @@ export interface HyperparameterConfig {
   discount_factor_base: number
   discount_factor_channels: number
   channels: ChannelConfig[]
+  rf_n_estimators?: number
+  rf_max_depth?: number | null
+  rf_min_samples_leaf?: number
   // XGBoost-specific
   xgb_n_estimators?: number
   xgb_max_depth?: number
@@ -49,6 +52,15 @@ export interface HyperparameterConfig {
   mcmc_tune?: number
   mcmc_chains?: number
   mcmc_target_accept?: number
+  comparativo_completed?: boolean
+  selected_response_family?: 'ols' | 'ridge' | 'random_forest' | null
+}
+
+export interface ComparativoSummary {
+  family_benchmark: Record<string, Record<string, number>>
+  mean_channel_betas: Record<string, Record<string, number>>
+  comparativo_completed: boolean
+  selected_response_family: string | null
 }
 
 export interface TrainingStatus {
@@ -130,11 +142,28 @@ export async function saveHyperparams(projectId: string, config: HyperparameterC
   return response.data.data as HyperparameterConfig
 }
 
-export async function startTraining(projectId: string, useExistingParameters = false) {
-  const response = await apiClient.post(`/projects/${projectId}/train/run`, {
-    use_existing_parameters: useExistingParameters,
+export async function startComparativo(projectId: string, options?: { useExistingParameters?: boolean }) {
+  const response = await apiClient.post(`/projects/${projectId}/train/comparativo`, {
+    use_existing_parameters: options?.useExistingParameters ?? false,
   })
   return response.data.data as { started: boolean; project_id: string; status?: TrainingStatus }
+}
+
+export async function startFinalize(projectId: string) {
+  const response = await apiClient.post(`/projects/${projectId}/train/finalize`, {})
+  return response.data.data as { started: boolean; project_id: string; status?: TrainingStatus }
+}
+
+export async function getComparativoSummary(projectId: string) {
+  const response = await apiClient.get(`/projects/${projectId}/train/comparativo-summary`)
+  return response.data.data as ComparativoSummary
+}
+
+export async function saveModelSelection(projectId: string, selectedResponseFamily: 'ols' | 'ridge' | 'random_forest') {
+  const response = await apiClient.post(`/projects/${projectId}/config/selection`, {
+    selected_response_family: selectedResponseFamily,
+  })
+  return response.data.data as { selected_response_family?: string }
 }
 
 export async function getTrainingStatus(projectId: string) {

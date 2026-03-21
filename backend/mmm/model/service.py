@@ -4,14 +4,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import nnls
-from sklearn.linear_model import Ridge, RidgeCV
+from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.preprocessing import StandardScaler
 
 from backend.mmm.common.dataset import MappingBundle
 from backend.mmm.common.fourier import generate_fourier_terms
 from backend.mmm.common.math_utils import normalize_series
 from backend.mmm.common.sparsity import analyze_sparsity
+from backend.mmm.model.constrained_linear import fit_constrained_ols, fit_constrained_ridge
+from backend.mmm.model.design_matrix import model_feature_matrix
 from backend.mmm.model.priors import ridge_priors
 from backend.mmm.transform.service import apply_adstock, apply_hill_saturation
 
@@ -21,7 +22,7 @@ class ModelArtifacts:
     transformed_frame: pd.DataFrame
     feature_names: list[str]
     priors: dict[str, float]
-    model: Ridge
+    model: Ridge | LinearRegression
     scaler: StandardScaler = field(default_factory=StandardScaler)
     uncertainty_intervals: dict[str, tuple[float, float]] | None = None
     model_type: str = "ridge"
@@ -68,46 +69,13 @@ def fit_dlm_like_model(
     bundle: MappingBundle,
     config: dict,
 ) -> ModelArtifacts:
-    activity_features = [f"{channel_name}__sat" for channel_name in bundle.activities]
-    feature_names = [*activity_features, *bundle.controls, *bundle.competitors]
-    feature_names.extend([column for column in transformed_frame.columns if column.startswith("sin_") or column.startswith("cos_")])
+    feature_names, X_raw, y, _activity_features = model_feature_matrix(transformed_frame, bundle)
 
-    X_raw = transformed_frame[feature_names].fillna(0.0).to_numpy(dtype=float)
-    y = transformed_frame[bundle.target].to_numpy(dtype=float)
-
-    # Scale features so Ridge regularization is unbiased across predictors
     scaler = StandardScaler(with_mean=False)
     X_scaled = scaler.fit_transform(X_raw)
 
-    # Select Ridge alpha via cross-validation (log scale covers 4 orders of magnitude)
-    alphas = np.logspace(-2, 3, 30)
-    cv_model = RidgeCV(alphas=alphas, fit_intercept=True)
-    cv_model.fit(X_scaled, y)
-    best_alpha = float(cv_model.alpha_)
-
     priors = ridge_priors(X_raw, y, feature_names, alpha=1.0)
-
-    # Split feature indices into constrained (non-negative: media channels) and
-    # unconstrained (controls, competitors which have their own sign constraint below).
-    n_activity = len(activity_features)
-    n_other = len(feature_names) - n_activity
-
-    # Use NNLS for activity block, then fit unconstrained for others, combined via a
-    # single Ridge model with warm-start initialisation from the NNLS solution.
-    nnls_coef, _ = nnls(X_scaled[:, :n_activity], y - (X_scaled[:, n_activity:] @ np.zeros(n_other) + cv_model.intercept_))
-
-    model = Ridge(alpha=best_alpha, fit_intercept=True)
-    model.fit(X_scaled, y)
-
-    # Enforce non-negativity on media (activity) channels
-    for i in range(n_activity):
-        if model.coef_[i] < 0:
-            model.coef_[i] = max(nnls_coef[i], 0.0)
-
-    # Enforce non-positivity on competitors (clamp to 0 if positive)
-    for index, feature in enumerate(feature_names):
-        if feature in bundle.competitors and model.coef_[index] > 0:
-            model.coef_[index] = 0.0
+    model = fit_constrained_ridge(X_scaled, y, feature_names, bundle)
 
     return ModelArtifacts(
         transformed_frame=transformed_frame,
@@ -116,6 +84,29 @@ def fit_dlm_like_model(
         model=model,
         scaler=scaler,
         model_type="ridge",
+    )
+
+
+def fit_ols_like_model(
+    transformed_frame: pd.DataFrame,
+    bundle: MappingBundle,
+    _config: dict,
+) -> ModelArtifacts:
+    feature_names, X_raw, y, _activity_features = model_feature_matrix(transformed_frame, bundle)
+
+    scaler = StandardScaler(with_mean=False)
+    X_scaled = scaler.fit_transform(X_raw)
+
+    priors = ridge_priors(X_raw, y, feature_names, alpha=1.0)
+    model = fit_constrained_ols(X_scaled, y, feature_names, bundle)
+
+    return ModelArtifacts(
+        transformed_frame=transformed_frame,
+        feature_names=feature_names,
+        priors=priors,
+        model=model,
+        scaler=scaler,
+        model_type="ols",
     )
 
 

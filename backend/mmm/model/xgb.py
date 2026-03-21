@@ -7,6 +7,7 @@ from sklearn.preprocessing import StandardScaler
 from xgboost import XGBRegressor
 
 from backend.mmm.common.dataset import MappingBundle
+from backend.mmm.model.design_matrix import model_feature_matrix
 from backend.mmm.model.priors import ridge_priors
 from backend.mmm.model.service import ModelArtifacts
 
@@ -16,14 +17,7 @@ def fit_xgb_model(
     bundle: MappingBundle,
     config: dict,
 ) -> ModelArtifacts:
-    activity_features = [f"{channel_name}__sat" for channel_name in bundle.activities]
-    feature_names = [*activity_features, *bundle.controls, *bundle.competitors]
-    feature_names.extend(
-        [col for col in transformed_frame.columns if col.startswith("sin_") or col.startswith("cos_")]
-    )
-
-    X_raw = transformed_frame[feature_names].fillna(0.0).to_numpy(dtype=float)
-    y = transformed_frame[bundle.target].to_numpy(dtype=float)
+    feature_names, X_raw, y, activity_features = model_feature_matrix(transformed_frame, bundle)
 
     scaler = StandardScaler(with_mean=False)
     X_scaled = scaler.fit_transform(X_raw)

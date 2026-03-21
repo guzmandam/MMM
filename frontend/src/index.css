@@ -24,6 +24,7 @@
   --border: rgba(148, 163, 184, 0.2);
   --border-strong: rgba(59, 130, 246, 0.14);
   --text: #162033;
+  --fg: #162033;
   --muted: #5f6f86;
   --brand: #2563eb;
   --brand-strong: #1d4ed8;
@@ -623,6 +624,36 @@ h3 {
   border-top: 1px solid rgba(148, 163, 184, 0.14);
 }
 
+.pipeline-subtabs {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.pipeline-subtab {
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--muted);
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: auto;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.pipeline-subtab:hover {
+  color: var(--text);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+
+.pipeline-subtab--active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
 @media (max-width: 640px) {
   .multistep-step-label {
     display: none;
@@ -914,6 +945,223 @@ h3 {
   font-size: 0.88rem;
   font-weight: 500;
   color: #475569;
+}
+
+.report-step .report-chart-card {
+  overflow: visible;
+}
+
+.report-step .report-chart-card .recharts-responsive-container {
+  overflow: visible;
+}
+
+.report-saturation-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+
+.report-saturation-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #4b5e7a;
+}
+
+.report-saturation-select {
+  width: min(100%, 22rem);
+  min-height: 42px;
+}
+
+.report-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  vertical-align: middle;
+}
+
+.report-status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.report-status-text {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.report-roi-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.5rem;
+}
+
+.report-roi-table-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #4b5e7a;
+}
+
+.report-roi-glossary-trigger {
+  width: auto;
+}
+
+.report-chart-card-header {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.chart-card-header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.report-chart-expand-btn {
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  width: auto;
+  box-shadow: none;
+}
+
+.report-chart-expand-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(0.75rem, 2vw, 1.5rem);
+}
+
+.report-chart-expand-modal {
+  width: min(1120px, 100%);
+  max-height: min(92vh, 900px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);
+  overflow: hidden;
+}
+
+.report-chart-expand-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  flex-shrink: 0;
+}
+
+.report-chart-expand-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.report-chart-expand-heading h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+
+.report-chart-expand-body {
+  flex: 1 1 auto;
+  min-height: min(58vh, 520px);
+  padding: 1rem 1.25rem 1.35rem;
+  min-width: 0;
+}
+
+.report-chart-expand-body .recharts-responsive-container {
+  min-height: inherit;
+}
+
+.role-guide-modal.report-roi-glossary-modal {
+  min-height: unset;
+  max-height: min(90vh, 780px);
+  width: min(560px, 100%);
+}
+
+.report-glossary-body {
+  gap: 0;
+}
+
+.report-glossary-block {
+  padding: 0.65rem 0 1rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.report-glossary-block:last-child {
+  border-bottom: none;
+  padding-bottom: 0.35rem;
+}
+
+.report-glossary-term {
+  margin: 0 0 0.45rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.report-glossary-block p {
+  margin: 0 0 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.report-glossary-formula {
+  margin: 0 0 0.55rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84rem;
+  background: #f8fafc;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  color: #1e293b;
+}
+
+.report-glossary-steps,
+.report-glossary-bullets {
+  margin: 0.4rem 0 0.55rem 1.1rem;
+  padding: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.report-glossary-steps li,
+.report-glossary-bullets li {
+  margin-bottom: 0.35rem;
+}
+
+.report-glossary-note {
+  font-size: 0.82rem !important;
+  margin-bottom: 0 !important;
 }
 
 .chart-card {
@@ -1464,6 +1712,12 @@ h3 {
   font-weight: 700;
   color: #6366f1;
   font-size: 0.92rem;
+}
+
+.transforms-slider-help {
+  font-size: 0.79rem;
+  color: #334155;
+  line-height: 1.45;
 }
 
 .transforms-slider-hint {

@@ -33,8 +33,19 @@ export const useToastStore = create<ToastState>((set) => ({
   },
 }))
 
-export function extractErrorMessage(error: any, fallback: string) {
-  return error?.response?.data?.error?.message ?? error?.response?.data?.detail ?? fallback
+export function extractErrorMessage(error: unknown, fallback: string): string {
+  if (!error || typeof error !== 'object') return fallback
+  const response = (error as { response?: { data?: unknown } }).response
+  const data = response?.data
+  if (!data || typeof data !== 'object') return fallback
+  const d = data as Record<string, unknown>
+  const nested = d.error
+  if (nested && typeof nested === 'object' && 'message' in nested) {
+    const m = (nested as { message?: unknown }).message
+    if (typeof m === 'string') return m
+  }
+  if (typeof d.detail === 'string') return d.detail
+  return fallback
 }
 
 export function pushErrorToast(message: string, title = 'Accion fallida') {

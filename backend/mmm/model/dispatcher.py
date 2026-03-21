@@ -15,6 +15,21 @@ def fit_model(
     model_type = config.get("model_type", "ridge")
 
     match model_type:
+        case "ols":
+            from backend.mmm.model.service import fit_ols_like_model
+
+            return fit_ols_like_model(transformed_frame, bundle, config)
+
+        case "ridge":
+            from backend.mmm.model.service import fit_dlm_like_model
+
+            return fit_dlm_like_model(transformed_frame, bundle, config)
+
+        case "random_forest":
+            from backend.mmm.model.rf import fit_rf_model
+
+            return fit_rf_model(transformed_frame, bundle, config)
+
         case "xgboost":
             from backend.mmm.model.xgb import fit_xgb_model
             return fit_xgb_model(transformed_frame, bundle, config)
@@ -29,4 +44,5 @@ def fit_model(
 
         case _:
             from backend.mmm.model.service import fit_dlm_like_model
+
             return fit_dlm_like_model(transformed_frame, bundle, config)

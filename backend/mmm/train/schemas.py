@@ -3,8 +3,12 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
-class TrainRunRequest(BaseModel):
+class ComparativoRunRequest(BaseModel):
     use_existing_parameters: bool = False
+
+
+class FinalizeRunRequest(BaseModel):
+    pass
 
 
 class TrainStatusResponse(BaseModel):

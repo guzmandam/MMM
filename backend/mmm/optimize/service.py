@@ -11,6 +11,7 @@ from sklearn.preprocessing import StandardScaler
 from backend.mmm.common.dataset import MappingBundle
 from backend.mmm.common.math_utils import normalize_series, rmse
 from backend.mmm.common.sparsity import analyze_sparsity
+from backend.mmm.transform.constants import HILL_GAMMA_FIXED
 from backend.mmm.transform.service import apply_adstock, apply_hill_saturation
 
 
@@ -34,15 +35,15 @@ def _transform_channel(values: np.ndarray, lambda_val: float, alpha_val: float, 
 
 
 def _score_channel_joint(
-    params: tuple[float, float, float],
+    params: tuple[float, float],
     values: np.ndarray,
     other_features: np.ndarray,
     target: np.ndarray,
     train_split: float,
 ) -> float:
-    """Score a single channel's (λ, α, γ) in context of all other features using Ridge."""
-    lambda_val, alpha_val, gamma_val = params
-    transformed = _transform_channel(values, lambda_val, alpha_val, gamma_val).reshape(-1, 1)
+    """Score a single channel's (λ, α) with fixed Hill γ in context of all other features using Ridge."""
+    lambda_val, alpha_val = params
+    transformed = _transform_channel(values, lambda_val, alpha_val, HILL_GAMMA_FIXED).reshape(-1, 1)
     X = np.hstack([transformed, other_features])
 
     train_size = max(2, int(len(target) * train_split))
@@ -76,7 +77,6 @@ def _optimize_single_channel(
     bounds = [
         (float(channel_config["lambda_min"]), float(channel_config["lambda_max"])),
         (float(channel_config["alpha_min"]), float(channel_config["alpha_max"])),
-        (float(channel_config["gamma_min"]), float(channel_config["gamma_max"])),
     ]
 
     # Enforce non-degenerate bounds for differential_evolution
@@ -96,12 +96,12 @@ def _optimize_single_channel(
         workers=1,
     )
 
-    lambda_val, alpha_val, gamma_val = result.x
+    lambda_val, alpha_val = result.x
     return OptimizedChannel(
         channel_name=channel_name,
         lambda_val=float(np.clip(lambda_val, bounds[0][0], bounds[0][1])),
         alpha_val=float(np.clip(alpha_val, bounds[1][0], bounds[1][1])),
-        gamma_val=float(np.clip(gamma_val, bounds[2][0], bounds[2][1])),
+        gamma_val=HILL_GAMMA_FIXED,
         metric_name=metric_name,
         metric_value=float(result.fun),
         n_trials=int(result.nfev),

@@ -75,8 +75,13 @@ def delete_project(conn, user_id: str, project_id: str) -> bool:
         "model_results",
         "model_predictions",
         "model_diagnostics",
+        "model_family_benchmark",
+        "model_results_candidate",
+        "model_predictions_candidate",
+        "model_diagnostics_candidate",
         "roi_results",
         "beta_priors",
+        "model_uncertainty",
         "training_jobs",
         "export_history",
     ]

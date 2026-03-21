@@ -6,11 +6,11 @@ interface PipelineState {
   currentProject: Project | null
   mappings: ColumnMapping[]
   config: HyperparameterConfig | null
-  report: any | null
+  report: unknown | null
   setProject: (project: Project | null) => void
   setMappings: (mappings: ColumnMapping[]) => void
   setConfig: (config: HyperparameterConfig | null) => void
-  setReport: (report: any | null) => void
+  setReport: (report: unknown | null) => void
 }
 
 export const usePipelineStore = create<PipelineState>((set) => ({

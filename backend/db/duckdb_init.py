@@ -109,6 +109,49 @@ CREATE TABLE IF NOT EXISTS model_diagnostics (
     PRIMARY KEY (project_id, metric_name)
 );
 
+CREATE TABLE IF NOT EXISTS model_family_benchmark (
+    project_id VARCHAR NOT NULL,
+    family VARCHAR NOT NULL,
+    metric_name VARCHAR NOT NULL,
+    metric_value DOUBLE NOT NULL,
+    updated_at TIMESTAMP DEFAULT current_timestamp,
+    PRIMARY KEY (project_id, family, metric_name)
+);
+
+CREATE TABLE IF NOT EXISTS model_results_candidate (
+    project_id VARCHAR NOT NULL,
+    family VARCHAR NOT NULL,
+    geo VARCHAR NOT NULL,
+    time_period DATE NOT NULL,
+    component VARCHAR NOT NULL,
+    beta_value DOUBLE,
+    contribution DOUBLE NOT NULL,
+    PRIMARY KEY (project_id, family, geo, time_period, component)
+);
+
+CREATE TABLE IF NOT EXISTS model_predictions_candidate (
+    project_id VARCHAR NOT NULL,
+    family VARCHAR NOT NULL,
+    geo VARCHAR NOT NULL,
+    time_period DATE NOT NULL,
+    actual DOUBLE NOT NULL,
+    predicted DOUBLE NOT NULL,
+    residual DOUBLE NOT NULL,
+    PRIMARY KEY (project_id, family, geo, time_period)
+);
+
+CREATE TABLE IF NOT EXISTS model_diagnostics_candidate (
+    project_id VARCHAR NOT NULL,
+    family VARCHAR NOT NULL,
+    metric_name VARCHAR NOT NULL,
+    metric_value DOUBLE NOT NULL,
+    thresholds VARCHAR NOT NULL,
+    status VARCHAR NOT NULL,
+    explanation VARCHAR NOT NULL,
+    what_it_means VARCHAR NOT NULL,
+    PRIMARY KEY (project_id, family, metric_name)
+);
+
 CREATE TABLE IF NOT EXISTS roi_results (
     project_id VARCHAR NOT NULL,
     channel_name VARCHAR NOT NULL,

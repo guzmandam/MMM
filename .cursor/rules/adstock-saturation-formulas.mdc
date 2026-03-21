@@ -49,7 +49,7 @@ Where `Stock` is the adstocked value.
   
 - **γ (gamma)**: Half-saturation point
   - When `Stock = γ`, output = 0.5
-  - Typical range: [0.1, 1.0] (normalized scale)
+  - In this app **γ is fixed** (constant `HILL_GAMMA_FIXED` in `backend/mmm/transform/constants.py`, default `0.5` on the normalized adstock scale). Only **λ** and **α** are optimized (`backend/mmm/optimize/service.py`).
 
 ### Output
 - `X_sat` ranges [0, 1]
@@ -71,99 +71,17 @@ def apply_hill_saturation(adstocked_values, alpha, gamma):
 ## Hyperparameter Optimization
 
 ### Objective
-Estimate optimal (λ, α, γ) per channel by minimizing error on validation set.
+Estimate optimal **(λ, α)** per channel by minimizing validation RMSE, with **γ = HILL_GAMMA_FIXED** (see `backend/mmm/transform/constants.py`).
 
-### Procedure (Mandatory Steps)
-
-#### 1. Split Data (Train/Validation)
-```python
-# Typical split: 80% train, 20% validation
-train_size = int(len(data) * 0.8)
-train_data = data[:train_size]
-validation_data = data[train_size:]
-```
-
-#### 2. Propose Parameter Combinations
-```python
-import optuna
-
-def objective(trial):
-    # Propose parameters for current channel
-    lambda_val = trial.suggest_float('lambda', 0.3, 0.9)
-    alpha_val = trial.suggest_float('alpha', 0.5, 3.0)
-    gamma_val = trial.suggest_float('gamma', 0.1, 1.0)
-    
-    return lambda_val, alpha_val, gamma_val
-```
-
-#### 3. Apply Transformations
-```python
-# Apply adstock with proposed λ
-adstocked = apply_adstock(activity_data, lambda_val)
-
-# Apply saturation with proposed α, γ
-saturated = apply_hill_saturation(adstocked, alpha_val, gamma_val)
-```
-
-#### 4. Fit Model
-```python
-# Use transformed data to fit DLM on training set
-model = fit_dlm(train_data_transformed)
-predictions = model.predict(validation_data_transformed)
-```
-
-#### 5. Calculate Error
-```python
-# Choose metric: RMSE or MAPE
-if metric == 'rmse':
-    error = np.sqrt(np.mean((y_true - y_pred)**2))
-elif metric == 'mape':
-    error = np.mean(np.abs((y_true - y_pred) / y_true)) * 100
-
-return error  # Optuna minimizes this
-```
-
-#### 6. Select Best Parameters
-```python
-# Run optimization study
-study = optuna.create_study(direction='minimize')
-study.optimize(objective, n_trials=200)
-
-# Extract best parameters
-best_params = study.best_params
-best_lambda = best_params['lambda']
-best_alpha = best_params['alpha']
-best_gamma = best_params['gamma']
-best_error = study.best_value
-```
+### Implementation
+- **Optimizer**: `scipy.optimize.differential_evolution` over two dimensions (λ, α); γ is not a decision variable.
+- **Scoring**: Ridge regression on `[transformed_channel | other_features]` with time-based train/validation split (`backend/mmm/optimize/service.py → optimize_hyperparameters()`).
 
 ### Configuration per Channel
-```python
-# Each channel can have different ranges
-optimization_config = {
-    'Channel0': {
-        'lambda_range': [0.45, 0.60],  # Display/Search
-        'alpha_range': [0.5, 3.0],
-        'gamma_range': [0.1, 1.0],
-        'n_trials': 200
-    },
-    'Channel3': {
-        'lambda_range': [0.80, 0.90],  # TV
-        'alpha_range': [0.5, 3.0],
-        'gamma_range': [0.1, 1.0],
-        'n_trials': 200
-    }
-}
-```
-
-### Best Practices
-- **Parallel optimization**: Run separate studies per channel
-- **Early stopping**: Use Optuna's pruning for faster convergence
-- **Cross-validation**: Consider time-series CV for robustness
-- **Log trials**: Store all trials for later analysis
+Per-channel JSON still includes `gamma_min` / `gamma_max` for API compatibility; they should match the fixed γ (frontend normalizes on save/sync). Bounds used by the optimizer are only `lambda_*` and `alpha_*`.
 
 ### Output
-Store optimized parameters in database:
+Store optimized parameters in database (γ column holds the fixed constant):
 ```sql
 INSERT INTO hyperparameters (
     project_id, channel_name, 
@@ -172,4 +90,4 @@ INSERT INTO hyperparameters (
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 ```
 
-**Location**: `backend/mmm/optimize/service.py → run_optuna_study()`
+**Location**: `backend/mmm/optimize/service.py → optimize_hyperparameters()`
